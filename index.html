@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SteganoFable — Giấu truyện trong ảnh</title>
+<style>
+  /* ====== Bảng màu & nền (tông ấm kiểu truyện cổ tích) ====== */
+  :root{
+    --bg1:#fdf6ec; --bg2:#f6e7cf;
+    --card:#fffdf9; --ink:#3a2e21; --muted:#8a7a63;
+    --brand:#c2410c; --brand2:#ea9310; --line:#e7d8bf;
+    --ok:#15803d; --err:#b91c1c; --okbg:#ecfdf3; --errbg:#fef2f2;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg1:#241c14; --bg2:#1a140d;
+      --card:#2c231a; --ink:#f3e9d8; --muted:#b6a488;
+      --brand:#fb923c; --brand2:#fbbf24; --line:#43362559;
+      --ok:#4ade80; --err:#f87171; --okbg:#14321f; --errbg:#3a1717;
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:"Segoe UI",system-ui,-apple-system,sans-serif;
+    color:var(--ink); background:linear-gradient(160deg,var(--bg1),var(--bg2));
+    min-height:100vh; line-height:1.55;
+  }
+  .wrap{max-width:860px; margin:0 auto; padding:24px 18px 64px}
+
+  /* ====== Tiêu đề ====== */
+  header{text-align:center; padding:20px 0 8px}
+  header h1{
+    margin:0; font-size:2rem;
+    background:linear-gradient(90deg,var(--brand),var(--brand2));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  header p{margin:6px 0 0; color:var(--muted)}
+
+  /* ====== Thẻ (card) ====== */
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:16px;
+    padding:20px; margin-top:18px; box-shadow:0 6px 24px #0000000d;
+  }
+
+  /* ====== Tab ====== */
+  .tabs{display:flex; gap:8px; flex-wrap:wrap; margin-top:20px}
+  .tab{
+    flex:1; min-width:150px; cursor:pointer; text-align:center;
+    padding:12px 10px; border-radius:12px; border:1px solid var(--line);
+    background:var(--card); color:var(--muted); font-weight:600; font-size:.95rem;
+    transition:.15s;
+  }
+  .tab:hover{border-color:var(--brand2)}
+  .tab.active{
+    background:linear-gradient(90deg,var(--brand),var(--brand2));
+    color:#fff; border-color:transparent;
+  }
+  .panel{display:none}
+  .panel.active{display:block; animation:fade .2s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1}}
+
+  /* ====== Vùng kéo-thả ảnh ====== */
+  .drop{
+    border:2px dashed var(--line); border-radius:14px; padding:26px 16px;
+    text-align:center; cursor:pointer; color:var(--muted); transition:.15s;
+    background:#00000004;
+  }
+  .drop:hover,.drop.over{border-color:var(--brand); color:var(--ink); background:#c2410c0d}
+  .drop b{color:var(--brand)}
+  .preview{margin-top:14px; text-align:center}
+  .preview img{max-width:100%; max-height:280px; border-radius:12px; border:1px solid var(--line)}
+  .meta{font-size:.85rem; color:var(--muted); margin-top:8px}
+
+  /* ====== Nhập liệu ====== */
+  label{display:block; font-weight:600; margin:16px 0 6px; font-size:.95rem}
+  textarea,input[type=text]{
+    width:100%; padding:12px; border:1px solid var(--line); border-radius:10px;
+    background:var(--card); color:var(--ink); font-family:inherit; font-size:.95rem; resize:vertical;
+  }
+  textarea{min-height:90px}
+  textarea:focus,input:focus{outline:2px solid var(--brand2); border-color:transparent}
+  .hint{font-size:.82rem; color:var(--muted); margin-top:4px}
+
+  /* ====== Nút ====== */
+  .btn{
+    display:inline-flex; align-items:center; gap:8px; cursor:pointer;
+    padding:12px 22px; border:none; border-radius:12px; font-weight:700; font-size:1rem;
+    color:#fff; background:linear-gradient(90deg,var(--brand),var(--brand2));
+    margin-top:18px; transition:.15s;
+  }
+  .btn:hover{filter:brightness(1.05); transform:translateY(-1px)}
+  .btn:disabled{opacity:.5; cursor:not-allowed; transform:none}
+  .btn.ghost{background:none; color:var(--brand); border:1px solid var(--brand)}
+
+  /* ====== Thông báo & kết quả ====== */
+  .msg{margin-top:16px; padding:12px 14px; border-radius:10px; font-size:.92rem; display:none}
+  .msg.show{display:block}
+  .msg.ok{background:var(--okbg); color:var(--ok)}
+  .msg.err{background:var(--errbg); color:var(--err)}
+  .result{margin-top:18px; display:none}
+  .result.show{display:block}
+  .story-out{
+    white-space:pre-wrap; background:#00000006; border:1px solid var(--line);
+    border-radius:10px; padding:14px; font-size:.92rem; max-height:340px; overflow:auto;
+  }
+  .foot{text-align:center; color:var(--muted); font-size:.82rem; margin-top:30px}
+  .foot code{background:#00000010; padding:2px 6px; border-radius:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🦊 SteganoFable</h1>
+    <p>Giấu truyện ngụ ngôn vào ảnh — chạy hoàn toàn trong trình duyệt, không gửi ảnh đi đâu cả.</p>
+  </header>
+
+  <div class="tabs">
+    <div class="tab active" data-tab="fable">📖 Tạo truyện &amp; Giấu</div>
+    <div class="tab" data-tab="free">✍️ Giấu chữ tùy ý</div>
+    <div class="tab" data-tab="read">🔍 Đọc ảnh</div>
+  </div>
+
+  <!-- ============ TAB 1: TẠO TRUYỆN FABLE 5 ============ -->
+  <div class="panel active" id="panel-fable">
+    <div class="card">
+      <p style="margin-top:0;color:var(--muted)">Chọn ảnh nền, nhập <b>Phần 4</b>, hệ thống tự ghép thành truyện 5 phần rồi giấu vào ảnh.</p>
+
+      <div class="drop" id="drop1">
+        📁 <b>Bấm để chọn ảnh</b> hoặc kéo-thả ảnh vào đây<br>
+        <span class="meta">(nên dùng ảnh PNG hoặc JPG; kết quả luôn xuất ra PNG)</span>
+      </div>
+      <input type="file" id="file1" accept="image/*" hidden>
+      <div class="preview" id="prev1"></div>
+
+      <label for="part4">Phần 4 — nội dung bạn tự viết</label>
+      <textarea id="part4" placeholder="Ví dụ: Cáo kê đá làm bậc thang, trèo lên và hái được chùm nho ngọt lành..."></textarea>
+      <div class="hint">Phần 1, 2, 3, 5 đã có sẵn trong template "Con Cáo và Chùm Nho".</div>
+
+      <button class="btn" id="btnFable">🔒 Ghép truyện &amp; Giấu vào ảnh</button>
+      <div class="msg" id="msg1"></div>
+
+      <div class="result" id="res1">
+        <label>Truyện hoàn chỉnh đã giấu:</label>
+        <div class="story-out" id="story1"></div>
+        <div class="preview" id="out1"></div>
+        <a class="btn" id="dl1" download="truyen_giau.png">⬇️ Tải ảnh đã giấu về</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAB 2: GIẤU CHỮ TÙY Ý ============ -->
+  <div class="panel" id="panel-free">
+    <div class="card">
+      <p style="margin-top:0;color:var(--muted)">Giấu bất kỳ đoạn chữ nào vào ảnh (không theo template).</p>
+
+      <div class="drop" id="drop2">📁 <b>Bấm để chọn ảnh</b> hoặc kéo-thả vào đây</div>
+      <input type="file" id="file2" accept="image/*" hidden>
+      <div class="preview" id="prev2"></div>
+
+      <label for="freetext">Nội dung cần giấu</label>
+      <textarea id="freetext" placeholder="Gõ nội dung bất kỳ..."></textarea>
+
+      <button class="btn" id="btnFree">🔒 Giấu vào ảnh</button>
+      <div class="msg" id="msg2"></div>
+
+      <div class="result" id="res2">
+        <div class="preview" id="out2"></div>
+        <a class="btn" id="dl2" download="da_giau.png">⬇️ Tải ảnh đã giấu về</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TAB 3: ĐỌC ẢNH ============ -->
+  <div class="panel" id="panel-read">
+    <div class="card">
+      <p style="margin-top:0;color:var(--muted)">Tải lên một ảnh đã giấu tin để xem nội dung ẩn bên trong.</p>
+
+      <div class="drop" id="drop3">📁 <b>Bấm để chọn ảnh cần đọc</b> hoặc kéo-thả vào đây</div>
+      <input type="file" id="file3" accept="image/*" hidden>
+      <div class="preview" id="prev3"></div>
+
+      <button class="btn" id="btnRead" disabled>🔍 Đọc nội dung ẩn</button>
+      <div class="msg" id="msg3"></div>
+
+      <div class="result" id="res3">
+        <label>Nội dung ẩn tìm thấy:</label>
+        <div class="story-out" id="story3"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    Nội dung được giấu bằng kỹ thuật <b>LSB</b> (đổi bit nhỏ nhất của điểm ảnh).<br>
+    Dấu kết thúc: <code>&lt;&lt;&lt;STEGANOFABLE_END&gt;&gt;&gt;</code> • Chữ lưu theo UTF-8 (tiếng Việt có dấu OK).
+  </div>
+</div>
+
+<canvas id="cv" hidden></canvas>
+
+<script>
+"use strict";
+
+/* ================= LÕI GIẤU TIN (LSB) ================= */
+const DELIMITER = "<<<STEGANOFABLE_END>>>";
+const canvas = document.getElementById("cv");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+/* Vẽ ảnh lên canvas ẩn và lấy dữ liệu điểm ảnh (RGBA). */
+function getImageData(img){
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(img, 0, 0);
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+/* Sức chứa tối đa (số byte) — mỗi pixel giấu 3 bit (kênh R,G,B), bỏ qua kênh trong suốt. */
+function capacityBytes(imgData){
+  const rgbValues = (imgData.width * imgData.height) * 3;
+  return Math.floor(rgbValues / 8) - DELIMITER.length;
+}
+
+/* Giấu chuỗi chữ vào dữ liệu điểm ảnh. Trả về true nếu thành công. */
+function embed(imgData, message){
+  // Đổi chữ (kèm dấu kết thúc) ra byte UTF-8, rồi ra dãy bit 0/1.
+  const bytes = new TextEncoder().encode(message + DELIMITER);
+  const bits = [];
+  for (const b of bytes)
+    for (let i = 7; i >= 0; i--) bits.push((b >> i) & 1);
+
+  const data = imgData.data;                 // mảng RGBA phẳng: [R,G,B,A, R,G,B,A, ...]
+  const capacity = (data.length / 4) * 3;    // số kênh màu dùng được (bỏ kênh A)
+  if (bits.length > capacity) return false;
+
+  let bit = 0;
+  for (let i = 0; i < data.length && bit < bits.length; i += 4){
+    // Ghi bit vào 3 kênh màu R,G,B của pixel này.
+    for (let c = 0; c < 3 && bit < bits.length; c++){
+      data[i + c] = (data[i + c] & 0xFE) | bits[bit++];
+    }
+    data[i + 3] = 255; // ép kênh trong suốt = đục hoàn toàn để dữ liệu không bị hỏng
+  }
+  return true;
+}
+
+/* Đọc chuỗi chữ đã giấu ra khỏi dữ liệu điểm ảnh. Trả về null nếu không có. */
+function extract(imgData){
+  const data = imgData.data;
+  const bits = [];
+  for (let i = 0; i < data.length; i += 4){
+    for (let c = 0; c < 3; c++) bits.push(data[i + c] & 1);
+  }
+  // Gộp mỗi 8 bit thành 1 byte.
+  const out = new Uint8Array(Math.floor(bits.length / 8));
+  for (let i = 0; i < out.length; i++){
+    let val = 0;
+    for (let j = 0; j < 8; j++) val = (val << 1) | bits[i * 8 + j];
+    out[i] = val;
+  }
+  // Tìm dãy byte của dấu kết thúc.
+  const marker = new TextEncoder().encode(DELIMITER);
+  const end = indexOfSub(out, marker);
+  if (end === -1) return null;
+  return new TextDecoder("utf-8").decode(out.subarray(0, end));
+}
+
+/* Tìm vị trí của một dãy byte con (marker) trong dãy byte lớn. */
+function indexOfSub(hay, needle){
+  outer:
+  for (let i = 0; i + needle.length <= hay.length; i++){
+    for (let j = 0; j < needle.length; j++)
+      if (hay[i + j] !== needle[j]) continue outer;
+    return i;
+  }
+  return -1;
+}
+
+/* Xuất canvas hiện tại ra file PNG (dạng blob URL để tải về). */
+function canvasToPngUrl(){
+  return new Promise(res => canvas.toBlob(b => res(URL.createObjectURL(b)), "image/png"));
+}
+
+/* ================= TEMPLATE TRUYỆN FABLE 5 ================= */
+const TEMPLATE = {
+  tieuDe: "Con Cáo và Chùm Nho",
+  part1: "Phần 1 — Giới thiệu nhân vật:\nNgày xưa, trong một khu rừng xanh mát, có một chú Cáo nhanh nhẹn và thông minh. Chú nổi tiếng khắp rừng vì tài xoay xở trong mọi hoàn cảnh.",
+  part2: "Phần 2 — Vấn đề / rào cản:\nMột ngày hè oi ả, chú Cáo đi ngang qua vườn nho. Trên giàn cao lủng lẳng những chùm nho chín mọng, thơm ngọt. Nhưng giàn nho quá cao, dù nhảy thế nào chú cũng không với tới được.",
+  part3: "Phần 3 — Phân tích tình huống, tìm giải pháp:\nChú Cáo ngồi xuống suy nghĩ. Chú quan sát xung quanh: có một thân cây đổ gần đó, vài hòn đá xếp chồng, và một bức tường thấp cạnh giàn nho. Chú tự nhủ phải tìm cách khôn ngoan thay vì cứ nhảy lên một cách vô ích.",
+  part5: "Phần 5 — Kết luận, bài học:\nTừ câu chuyện của chú Cáo, ta rút ra bài học: gặp khó khăn thì đừng vội bỏ cuộc hay tự huyễn hoặc, mà hãy bình tĩnh quan sát và kiên trì tìm giải pháp phù hợp."
+};
+
+function buildStory(part4){
+  const p4 = "Phần 4 — (Nội dung do người dùng bổ sung):\n" + part4.trim();
+  return [
+    "TRUYỆN NGỤ NGÔN: " + TEMPLATE.tieuDe,
+    TEMPLATE.part1, TEMPLATE.part2, TEMPLATE.part3, p4, TEMPLATE.part5
+  ].join("\n\n");
+}
+
+/* ================= GIAO DIỆN ================= */
+// Chuyển tab
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    tab.classList.add("active");
+    document.getElementById("panel-" + tab.dataset.tab).classList.add("active");
+  };
+});
+
+function showMsg(el, text, ok){
+  el.textContent = text;
+  el.className = "msg show " + (ok ? "ok" : "err");
+}
+
+/* Gắn xử lý kéo-thả + chọn file cho một vùng drop. onload nhận (img, fileName). */
+function setupDrop(dropId, fileId, prevId, onImg){
+  const drop = document.getElementById(dropId);
+  const file = document.getElementById(fileId);
+  const prev = document.getElementById(prevId);
+
+  const load = (f) => {
+    if (!f || !f.type.startsWith("image/")) return;
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => {
+      const data = getImageData(img);
+      const cap = capacityBytes(data);
+      prev.innerHTML = `<img src="${url}" alt="ảnh xem trước">
+        <div class="meta">${img.naturalWidth}×${img.naturalHeight} px • giấu được ~${cap.toLocaleString("vi-VN")} ký tự</div>`;
+      onImg(img, f.name);
+    };
+    img.src = url;
+  };
+
+  drop.onclick = () => file.click();
+  file.onchange = () => load(file.files[0]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); load(e.dataTransfer.files[0]); };
+}
+
+/* ---- Trạng thái ảnh đang chọn cho từng tab ---- */
+let img1 = null, img2 = null, img3 = null;
+
+/* ---- TAB 1: Tạo truyện & giấu ---- */
+setupDrop("drop1", "file1", "prev1", (img) => { img1 = img; });
+document.getElementById("btnFable").onclick = async () => {
+  const msg = document.getElementById("msg1");
+  const part4 = document.getElementById("part4").value.trim();
+  if (!img1) return showMsg(msg, "Bạn chưa chọn ảnh nền.", false);
+  if (!part4) return showMsg(msg, "Bạn chưa nhập nội dung Phần 4.", false);
+
+  const story = buildStory(part4);
+  const data = getImageData(img1);
+  if (!embed(data, story))
+    return showMsg(msg, "Ảnh quá nhỏ so với truyện. Hãy chọn ảnh lớn hơn.", false);
+
+  ctx.putImageData(data, 0, 0);
+  const url = await canvasToPngUrl();
+  document.getElementById("story1").textContent = story;
+  document.getElementById("out1").innerHTML =
+    `<img src="${url}" alt="ảnh kết quả"><div class="meta">Ảnh này trông y hệt ảnh gốc nhưng đã chứa truyện.</div>`;
+  document.getElementById("dl1").href = url;
+  document.getElementById("res1").classList.add("show");
+  showMsg(msg, "✔ Đã giấu truyện thành công! Bấm nút tải về bên dưới.", true);
+};
+
+/* ---- TAB 2: Giấu chữ tùy ý ---- */
+setupDrop("drop2", "file2", "prev2", (img) => { img2 = img; });
+document.getElementById("btnFree").onclick = async () => {
+  const msg = document.getElementById("msg2");
+  const text = document.getElementById("freetext").value.trim();
+  if (!img2) return showMsg(msg, "Bạn chưa chọn ảnh.", false);
+  if (!text) return showMsg(msg, "Bạn chưa nhập nội dung.", false);
+
+  const data = getImageData(img2);
+  if (!embed(data, text))
+    return showMsg(msg, "Ảnh quá nhỏ so với nội dung. Hãy chọn ảnh lớn hơn.", false);
+
+  ctx.putImageData(data, 0, 0);
+  const url = await canvasToPngUrl();
+  document.getElementById("out2").innerHTML = `<img src="${url}" alt="ảnh kết quả">`;
+  document.getElementById("dl2").href = url;
+  document.getElementById("res2").classList.add("show");
+  showMsg(msg, "✔ Đã giấu nội dung thành công! Bấm nút tải về bên dưới.", true);
+};
+
+/* ---- TAB 3: Đọc ảnh ---- */
+setupDrop("drop3", "file3", "prev3", (img) => {
+  img3 = img;
+  document.getElementById("btnRead").disabled = false;
+});
+document.getElementById("btnRead").onclick = () => {
+  const msg = document.getElementById("msg3");
+  if (!img3) return showMsg(msg, "Bạn chưa chọn ảnh.", false);
+
+  const data = getImageData(img3);
+  const text = extract(data);
+  if (text === null){
+    document.getElementById("res3").classList.remove("show");
+    return showMsg(msg, "Không tìm thấy nội dung ẩn trong ảnh này (hoặc ảnh đã bị nén lại thành JPG).", false);
+  }
+  document.getElementById("story3").textContent = text;
+  document.getElementById("res3").classList.add("show");
+  showMsg(msg, "✔ Đã tìm thấy nội dung ẩn!", true);
+};
+</script>
+</body>
+</html>
